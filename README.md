@@ -23,4 +23,4 @@ packages and first-boot script in [`config/image.json`](config/image.json), and 
 `nss-<ppe-nss build>-<config hash>`. It runs daily and on every change to the config, and builds only versions
 that are not released yet.
 
-`config/image.json` is written by `swrt.sh firmware sync` (the router setup script); edit it there.
+`config/image.json` is written by `swrt.sh firmware push` (the router setup script); edit it there.
