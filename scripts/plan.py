@@ -42,7 +42,8 @@ def main():
 
     base = [p for p in entry["packages"] if p not in ("kernel", "libc")]
     defaults = prof["default_packages"] + prof["profiles"][profile].get("device_packages", [])
-    dropped = [p for p in defaults if not p.startswith("-") and p not in entry["packages"]]
+    # a default the image leaves out is dropped, unless the config adds it back (dropbear, for example)
+    dropped = [p for p in defaults if not p.startswith("-") and p not in entry["packages"] and p not in add]
     added = [p for p in add if p not in base]
     packages = base + [f"{p}@snapshot" for p in added] + [f"-{p}" for p in dropped]
 
