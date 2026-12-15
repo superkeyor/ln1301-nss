@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Plan a build: the ppe-nss release to build from, the ImageBuilder package list and the version tag.
+
+Reads SITE, GROUP and PROFILE from the environment (PPE_TAG picks a release instead of the newest)
+and config/image.json; prints GitHub step outputs (key=value lines).
+The package list follows the ppe-nss builder (scripts/custom-request.py there): the image's own
+packages, the added ones from the snapshot feeds (@snapshot), and the profile defaults the image
+leaves out removed, since the release never built them.
+"""
+import hashlib
+import json
+import os
+import re
+import urllib.request
+
+PKG = re.compile(r"^[a-z0-9][a-z0-9+._-]{0,63}$")
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=60) as r:
+        return json.load(r)
+
+
+def main():
+    site, group, profile = os.environ["SITE"], os.environ["GROUP"], os.environ["PROFILE"]
+    rels = fetch(f"{site}/releases.json")
+    if rels.get("moved"):
+        site = rels["moved"]
+        rels = fetch(f"{site}/releases.json")
+    ppe_tag = os.environ.get("PPE_TAG") or rels["latest"]
+
+    entry = next(b for b in fetch(f"{site}/{ppe_tag}/boards.json")
+                 if b["group"] == group and b["profile"] == profile)
+    prof = fetch(f"{site}/{ppe_tag}/{group}/profiles.json")
+
+    raw = open("config/image.json", "rb").read()
+    config = json.loads(raw)
+    add = config["packages"]
+    for p in add:
+        if not PKG.match(p):
+            raise SystemExit(f"not a package name: {p!r}")
+
+    base = [p for p in entry["packages"] if p not in ("kernel", "libc")]
+    defaults = prof["default_packages"] + prof["profiles"][profile].get("device_packages", [])
+    dropped = [p for p in defaults if not p.startswith("-") and p not in entry["packages"]]
+    added = [p for p in add if p not in base]
+    packages = base + [f"{p}@snapshot" for p in added] + [f"-{p}" for p in dropped]
+
+    # ppe-nss-20261214T151905Z-49320005212 -> 20261214T1519
+    stamp = re.search(r"(\d{8}T\d{4})", ppe_tag)
+    cfg = hashlib.sha256(raw).hexdigest()[:7]
+    print(f"ppe_tag={ppe_tag}")
+    print(f"tag=nss-{stamp.group(1) if stamp else ppe_tag}-{cfg}")
+    print(f"added={' '.join(added)}")
+    print(f"packages={' '.join(packages)}")
+
+
+if __name__ == "__main__":
+    main()

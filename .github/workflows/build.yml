@@ -1,0 +1,127 @@
+name: Build
+
+# Builds the Linksys LN1301 / MX4300 images (factory and sysupgrade) from the newest ppe-nss
+# release's ImageBuilder, with the packages and first-boot script in config/image.json, and
+# publishes them as a release. A version is the ppe-nss build plus a hash of the config:
+#   nss-<ppe-nss build time>-<config hash>
+# One that is already released is not built again, so the daily run only builds when ppe-nss
+# has a new release or the config changed.
+on:
+  push:
+    branches: [main]
+    paths: [config/**, scripts/**, .github/workflows/build.yml]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build and release again even if this version exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# A newer push replaces a build still running for an older one.
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+env:
+  SITE: https://ppenss.github.io
+  BUILDER: JuliusBairaktaris/Qualcommax_NSS_Builder
+  GROUP: ipq807x-1g
+  PROFILE: linksys_mx4300
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Plan
+        id: plan
+        run: |
+          set -euo pipefail
+          python3 scripts/plan.py >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+          tag=$(sed -n 's/^tag=//p' "$GITHUB_OUTPUT")
+          if gh release view "$tag" >/dev/null 2>&1 && [[ "${{ inputs.force }}" != true ]]; then
+            echo "$tag is already released; nothing to do."
+            echo "skip=1" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch the ImageBuilder
+        if: steps.plan.outputs.skip != '1'
+        env:
+          PPE_TAG: ${{ steps.plan.outputs.ppe_tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$PPE_TAG" --repo "$BUILDER" \
+            -p "imagebuilder-${GROUP}.tar.zst" -p "files-${GROUP}.tar.gz" -D "$RUNNER_TEMP"
+          mkdir ib
+          tar -C ib --strip-components=1 -xf "$RUNNER_TEMP/imagebuilder-${GROUP}.tar.zst"
+          mkdir -p ib/files
+          tar -C ib/files -xzf "$RUNNER_TEMP/files-${GROUP}.tar.gz"
+          mkdir -p ib/files/etc/uci-defaults
+          # As the ppe-nss builder does: the @snapshot tag is no feed on the router, where apk
+          # refuses every change while the world names it.
+          echo "sed -i 's/@snapshot//' /etc/apk/world" >ib/files/etc/uci-defaults/98-custom-world
+          python3 -c 'import json; print(json.load(open("config/image.json"))["firstboot"], end="")' \
+            >ib/files/etc/uci-defaults/99-swrt-firstboot
+          chmod 0755 ib/files/etc/uci-defaults/99-swrt-firstboot
+          # Packages the release built are local; added ones come from the OpenWrt snapshot feeds,
+          # pinned by the @snapshot tag so they cannot replace the release's own (plan.py).
+          sed -i 's/^CONFIG_IB_STANDALONE=y$/# CONFIG_IB_STANDALONE is not set/' ib/.config
+          arch=$(sed -n 's/^CONFIG_TARGET_ARCH_PACKAGES="\(.*\)"/\1/p' ib/.config)
+          target=$(sed -n 's/^CONFIG_TARGET_BOARD="\(.*\)"/\1/p' ib/.config)/$(sed -n 's/^CONFIG_TARGET_SUBTARGET="\(.*\)"/\1/p' ib/.config)
+          {
+            for feed in base packages luci routing telephony video; do
+              echo "@snapshot https://downloads.openwrt.org/snapshots/packages/${arch}/${feed}/packages.adb"
+            done
+            echo "@snapshot https://downloads.openwrt.org/snapshots/targets/${target}/packages/packages.adb"
+          } >>ib/repositories
+
+      - name: Build
+        if: steps.plan.outputs.skip != '1'
+        working-directory: ib
+        env:
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+        run: |
+          set -euo pipefail
+          make image PROFILE="$PROFILE" PACKAGES="$PACKAGES" FILES=files BIN_DIR="$GITHUB_WORKSPACE/out" \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - name: Release
+        if: steps.plan.outputs.skip != '1'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          PPE_TAG: ${{ steps.plan.outputs.ppe_tag }}
+          ADDED: ${{ steps.plan.outputs.added }}
+        run: |
+          set -euo pipefail
+          cd out
+          f=$(find . -maxdepth 1 -name "*-${PROFILE}-squashfs-factory.bin" -printf '%f\n')
+          s=$(find . -maxdepth 1 -name "*-${PROFILE}-squashfs-sysupgrade.bin" -printf '%f\n')
+          m=$(find . -maxdepth 1 -name "*-${PROFILE}*.manifest" -printf '%f\n' | head -n1)
+          [[ -n "$f" ]] || { echo "::error::the ImageBuilder made no factory image"; exit 1; }
+          [[ -n "$s" ]] || { echo "::error::the ImageBuilder made no sysupgrade image"; exit 1; }
+          sha256sum "$f" "$s" >sha256sums
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          {
+            echo "Linksys LN1301 / MX4300 with NSS offload (ppe-nss), built from \`${PPE_TAG}\`."
+            echo
+            echo "- **factory**: \`$f\`: upload it in the Linksys web page (first install, from stock)."
+            echo "- **sysupgrade**: \`$s\`: for a router already on OpenWrt (sysupgrade -n)."
+            echo "- Added packages: ${ADDED:-none}"
+            echo "- First boot: opens the Wi-Fi \"OpenWrt\" (no password) until a root password is set."
+            echo
+            echo '```'
+            cat sha256sums
+            echo '```'
+          } >notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file notes.md --latest "$f" "$s" sha256sums ${m:+"$m"}
