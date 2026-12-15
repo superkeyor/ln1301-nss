@@ -11,6 +11,11 @@ Linksys firmware) and a **sysupgrade** image are built, so no official OpenWrt i
    If there is no button, use https://192.168.1.1/fwupdate.html.
 2. Join the open Wi-Fi "OpenWrt" (or use a cable on a LAN port) and configure the router.
 
+![LN1301 back panel: USB, Ethernet 1 2 3, Internet, 12V](docs/ports.png)
+
+Ports: Ethernet 1-3 are `lan1`-`lan3`, Internet is `wan`. Which network each one carries is set by the router
+setup script (`swrt.sh`, the table above its `VLANS`).
+
 The MX4300 has two firmware slots: if the new image fails to boot three times, it starts the other one again.
 Check first that the router is an MX4300 and not a HomeWRK (see the
 [OpenWrt wiki](https://openwrt.org/toh/linksys/mx4300)).
