@@ -13,6 +13,7 @@
     "rsync",
     "iw",
     "iwinfo",
+    "dropbear",
     "adguardhome",
     "luci-app-adguardhome"
   ],
