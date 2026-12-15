@@ -13,8 +13,19 @@ Linksys firmware) and a **sysupgrade** image are built, so no official OpenWrt i
 
 ![LN1301 back panel: USB, Ethernet 1 2 3, Internet, 12V](docs/ports.png)
 
-Ports: Ethernet 1-3 are `lan1`-`lan3`, Internet is `wan`. Which network each one carries is set by the router
-setup script (`swrt.sh`, the table above its `VLANS`).
+<!-- swrt.sh ports -->
+```
+socket    port  network                 addresses      Wi-Fi band
+1         lan1  IoT                     192.168.3.x    2.4 GHz
+2         lan2  Guest                   192.168.2.x    5 GHz low
+3         lan3  LAN + IoT tagged        192.168.1.x    5 GHz high
+          (NanoPC/shome: Home 192.168.1.2 untagged, Home Assistant 192.168.3.2 on VLAN 3)
+Internet  wan   WAN (DHCP from the ISP)
+Sockets 1-3 = lan1-lan3 is inferred: after flashing, swrt.sh vlan prints the port map with each port's link.
+```
+<!-- /swrt.sh ports -->
+
+The table is written by `swrt.sh firmware push` from the router setup script, which sets the ports; edit it there.
 
 The MX4300 has two firmware slots: if the new image fails to boot three times, it starts the other one again.
 Check first that the router is an MX4300 and not a HomeWRK (see the
