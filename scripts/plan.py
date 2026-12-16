@@ -5,7 +5,8 @@ Reads SITE, GROUP and PROFILE from the environment (PPE_TAG picks a release inst
 and config/image.json; prints GitHub step outputs (key=value lines).
 The package list follows the ppe-nss builder (scripts/custom-request.py there): the image's own
 packages, the added ones from the snapshot feeds (@snapshot), and the profile defaults the image
-leaves out removed, since the release never built them.
+leaves out removed, since the release never built them. A config name starting with - removes
+that package (e.g. -htop).
 """
 import hashlib
 import json
@@ -13,7 +14,7 @@ import os
 import re
 import urllib.request
 
-PKG = re.compile(r"^[a-z0-9][a-z0-9+._-]{0,63}$")
+PKG = re.compile(r"^-?[a-z0-9][a-z0-9+._-]{0,63}$")
 
 
 def fetch(url):
@@ -35,17 +36,18 @@ def main():
 
     raw = open("config/image.json", "rb").read()
     config = json.loads(raw)
-    add = config["packages"]
-    for p in add:
+    for p in config["packages"]:
         if not PKG.match(p):
             raise SystemExit(f"not a package name: {p!r}")
+    add = [p for p in config["packages"] if not p.startswith("-")]
+    remove = [p[1:] for p in config["packages"] if p.startswith("-")]
 
-    base = [p for p in entry["packages"] if p not in ("kernel", "libc")]
+    base = [p for p in entry["packages"] if p not in ("kernel", "libc") and p not in remove]
     defaults = prof["default_packages"] + prof["profiles"][profile].get("device_packages", [])
     # a default the image leaves out is dropped, unless the config adds it back (dropbear, for example)
     dropped = [p for p in defaults if not p.startswith("-") and p not in entry["packages"] and p not in add]
     added = [p for p in add if p not in base]
-    packages = base + [f"{p}@snapshot" for p in added] + [f"-{p}" for p in dropped]
+    packages = base + [f"{p}@snapshot" for p in added] + [f"-{p}" for p in dropped + remove]
 
     # ppe-nss-20261214T151905Z-49320005212 -> 20261214T1519
     stamp = re.search(r"(\d{8}T\d{4})", ppe_tag)
