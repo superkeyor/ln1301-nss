@@ -36,7 +36,7 @@ Check first that the router is an MX4300 and not a HomeWRK (see the
 [`build.yml`](.github/workflows/build.yml) takes the ImageBuilder of the newest ppe-nss release from
 [JuliusBairaktaris/Qualcommax_NSS_Builder](https://github.com/JuliusBairaktaris/Qualcommax_NSS_Builder), adds the
 packages and first-boot script in [`config/image.json`](config/image.json), and releases the images as
-`nss-<ppe-nss build>-<config hash>`. It runs daily and on every change to the config, and builds only versions
+`nss-<ppe-nss build>-<hash of config and plan.py>`. It runs daily and on every change to the config, and builds only versions
 that are not released yet.
 
 `config/image.json` is written by `swrt.sh firmware push` (the router setup script); edit it there.

@@ -2,7 +2,7 @@ name: Build
 
 # Builds the Linksys LN1301 / MX4300 images (factory and sysupgrade) from the newest ppe-nss
 # release's ImageBuilder, with the packages and first-boot script in config/image.json, and
-# publishes them as a release. A version is the ppe-nss build plus a hash of the config:
+# publishes them as a release. A version is the ppe-nss build plus a hash of the config and plan.py:
 #   nss-<ppe-nss build time>-<config hash>
 # One that is already released is not built again, so the daily run only builds when ppe-nss
 # has a new release or the config changed.

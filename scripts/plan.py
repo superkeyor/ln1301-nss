@@ -7,6 +7,9 @@ The package list follows the ppe-nss builder (scripts/custom-request.py there): 
 packages, the added ones from the snapshot feeds (@snapshot), and the profile defaults the image
 leaves out removed, since the release never built them. A config name starting with - removes
 that package (e.g. -htop).
+
+An added LuCI app comes from today's snapshot and calls today's LuCI, so LuCI's own base, libraries,
+modules and theme then come from the snapshot too: the release's older ones lack functions it uses.
 """
 import hashlib
 import json
@@ -15,6 +18,7 @@ import re
 import urllib.request
 
 PKG = re.compile(r"^-?[a-z0-9][a-z0-9+._-]{0,63}$")
+LUCI_CORE = re.compile(r"^luci-(base$|lib-|mod-|theme-)")
 
 
 def fetch(url):
@@ -47,11 +51,17 @@ def main():
     # a default the image leaves out is dropped, unless the config adds it back (dropbear, for example)
     dropped = [p for p in defaults if not p.startswith("-") and p not in entry["packages"] and p not in add]
     added = [p for p in add if p not in base]
+    if any(p.startswith("luci-app-") for p in added):
+        luci = [p for p in base if LUCI_CORE.match(p)]
+        base = [p for p in base if p not in luci]
+        added = luci + added
     packages = base + [f"{p}@snapshot" for p in added] + [f"-{p}" for p in dropped + remove]
 
     # ppe-nss-20261214T151905Z-49320005212 -> 20261214T1519
     stamp = re.search(r"(\d{8}T\d{4})", ppe_tag)
-    cfg = hashlib.sha256(raw).hexdigest()[:7]
+    # this script decides the package list too, so a change here is a new version
+    with open(__file__, "rb") as f:
+        cfg = hashlib.sha256(raw + f.read()).hexdigest()[:7]
     print(f"ppe_tag={ppe_tag}")
     print(f"tag=nss-{stamp.group(1) if stamp else ppe_tag}-{cfg}")
     print(f"added={' '.join(added)}")
