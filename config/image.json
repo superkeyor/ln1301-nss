@@ -9,6 +9,7 @@
     "zerotier",
     "curl",
     "btop",
+    "-htop",
     "nano",
     "tcpdump-mini",
     "rsync",
