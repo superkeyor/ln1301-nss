@@ -17,11 +17,13 @@ Linksys firmware) and a **sysupgrade** image are built, so no official OpenWrt i
 ```
 socket    port  network                 addresses      Wi-Fi band
 1         lan1  IoT                     192.168.3.x    2.4 GHz
-2         lan2  Guest                   192.168.2.x    5 GHz low
-3         lan3  LAN + IoT tagged        192.168.1.x    5 GHz high
+2         lan2  LAN + IoT tagged        192.168.1.x    5 GHz high
           (NanoPC/shome: Home 192.168.1.2 untagged, Home Assistant 192.168.3.2 on VLAN 3)
+3         lan3  LAN                     192.168.1.x    5 GHz high
+          (Media 192.168.1.3: wired, so Wake-on-LAN still works after a router reboot)
+-         -     Guest (Wi-Fi only)      192.168.2.x    5 GHz low
 Internet  wan   WAN (DHCP from the ISP)
-Sockets 1-3 = lan1-lan3 is inferred: after flashing, swrt.sh vlan prints the port map with each port's link.
+Sockets 1-3 = lan1-lan3 is inferred: after flashing, swrt.sh setup vlan prints the port map with each port's link.
 ```
 <!-- /swrt.sh ports -->
 
