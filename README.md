@@ -41,4 +41,8 @@ packages and first-boot script in [`config/image.json`](config/image.json), and 
 `nss-<ppe-nss build>-<hash of config and plan.py>`. It runs daily and on every change to the config, and builds only versions
 that are not released yet.
 
+ppe-nss sorts devices into build groups and renames them now and then (the MX4300 moved from `ipq807x-1g` to
+`ipq807x` in December 2026), so [`plan.py`](scripts/plan.py) takes the group each release lists for the
+`linksys_mx4300` profile instead of a fixed one.
+
 `config/image.json` is written by `swrt.sh firmware push` (the router setup script); edit it there.
