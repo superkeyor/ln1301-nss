@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Plan a build: the ppe-nss release to build from, the ImageBuilder package list and the version tag.
 
-Reads SITE, GROUP and PROFILE from the environment (PPE_TAG picks a release instead of the newest)
+Reads SITE and PROFILE from the environment (PPE_TAG picks a release instead of the newest)
 and config/image.json; prints GitHub step outputs (key=value lines).
+The build group (ImageBuilder) is the one the release lists the profile under, as ppe-nss renames
+and merges groups between releases (ipq807x-1g became ipq807x).
 The package list follows the ppe-nss builder (scripts/custom-request.py there): the image's own
 packages, the added ones from the snapshot feeds (@snapshot), and the profile defaults the image
 leaves out removed, since the release never built them. A config name starting with - removes
@@ -27,15 +29,17 @@ def fetch(url):
 
 
 def main():
-    site, group, profile = os.environ["SITE"], os.environ["GROUP"], os.environ["PROFILE"]
+    site, profile = os.environ["SITE"], os.environ["PROFILE"]
     rels = fetch(f"{site}/releases.json")
     if rels.get("moved"):
         site = rels["moved"]
         rels = fetch(f"{site}/releases.json")
     ppe_tag = os.environ.get("PPE_TAG") or rels["latest"]
 
-    entry = next(b for b in fetch(f"{site}/{ppe_tag}/boards.json")
-                 if b["group"] == group and b["profile"] == profile)
+    entry = next((b for b in fetch(f"{site}/{ppe_tag}/boards.json") if b["profile"] == profile), None)
+    if entry is None:
+        raise SystemExit(f"{ppe_tag} has no board with profile {profile}")
+    group = entry["group"]
     prof = fetch(f"{site}/{ppe_tag}/{group}/profiles.json")
 
     raw = open("config/image.json", "rb").read()
@@ -63,6 +67,7 @@ def main():
     with open(__file__, "rb") as f:
         cfg = hashlib.sha256(raw + f.read()).hexdigest()[:7]
     print(f"ppe_tag={ppe_tag}")
+    print(f"group={group}")
     print(f"tag=nss-{stamp.group(1) if stamp else ppe_tag}-{cfg}")
     print(f"added={' '.join(added)}")
     print(f"packages={' '.join(packages)}")

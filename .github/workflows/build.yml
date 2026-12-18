@@ -30,7 +30,6 @@ concurrency:
 env:
   SITE: https://ppenss.github.io
   BUILDER: JuliusBairaktaris/Qualcommax_NSS_Builder
-  GROUP: ipq807x-1g
   PROFILE: linksys_mx4300
 
 jobs:
@@ -58,6 +57,7 @@ jobs:
         if: steps.plan.outputs.skip != '1'
         env:
           PPE_TAG: ${{ steps.plan.outputs.ppe_tag }}
+          GROUP: ${{ steps.plan.outputs.group }}
         run: |
           set -euo pipefail
           gh release download "$PPE_TAG" --repo "$BUILDER" \
