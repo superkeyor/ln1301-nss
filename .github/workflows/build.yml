@@ -125,3 +125,15 @@ jobs:
             echo '```'
           } >notes.md
           gh release create "$TAG" --title "$TAG" --notes-file notes.md --latest "$f" "$s" sha256sums ${m:+"$m"}
+
+  # GitHub pauses schedules in public repositories after 60 days without activity.
+  # Enabling the workflow again on each scheduled run keeps it on, whether the other jobs pass or not.
+  keep-schedule:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/enable"
